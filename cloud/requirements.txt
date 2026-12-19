@@ -4,4 +4,4 @@ scikit-learn==1.8.0
 numpy==2.4.4
 pandas==2.3.3
 joblib==1.5.3
-altair==6.4.0
+altair==6.2.2
