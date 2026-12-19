@@ -1,11 +1,11 @@
-# QRT Challenge Data — Predicting Asset Allocation Return Direction
+# Asset Allocation Predictive Signal
 
 [![Python 3.11-3.13](https://img.shields.io/badge/Python-3.11--3.13-3776AB?style=flat-square&logo=python&logoColor=white)](https://docs.python.org/3/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)](https://docs.docker.com/)
 [![Quantitative Finance](https://img.shields.io/badge/Quantitative%20Finance-Challenge%20Data-3B4CCA?style=flat-square)](https://challengedata.ens.fr/challenges/167)
 
-## Overview
+## Project Overview
 
 This is an end-to-end binary-classification project for the QRT Challenge Data
 asset-allocation problem. It predicts whether an allocation's next return will
@@ -13,9 +13,21 @@ be positive. The repository covers group-aware validation, reproducible model
 selection, a persisted scikit-learn pipeline, tested FastAPI inference, a
 Streamlit demonstration, Docker Compose, and continuous integration.
 
-The final model is intentionally small and understandable. The project is
-closed as a portfolio case study: methodological discipline and reliable
-serving take precedence over further leaderboard optimization.
+This independent portfolio project demonstrates reproducible quantitative
+research and two ways to serve the same frozen model. The project is a personal
+contribution to the QRT challenge on the ENS Challenge Data platform.
+
+## Interactive Demo
+
+The standalone Streamlit demo opens with a prediction from the trained model
+using 20 synthetic returns. Explore preset scenarios, edit individual decimal
+returns and compare the estimated class probabilities with the fixed decision
+threshold. The demo also presents recorded V2 performance and methodology.
+
+The planned Community Cloud address is
+**asset-allocation-predictive-signal.streamlit.app**. The public link will be
+added once the app is deployed and verified. You can run the demo locally with
+the commands below.
 
 ## Challenge and data
 
@@ -47,7 +59,7 @@ associated methodological risk were insufficiently controlled. V1 remains
 read-only under `legacy/v1/` at source commit
 `e64aa6064e723bad935651bd0c664ea9c044ffc0`.
 
-## Validation strategy
+## Validation Strategy
 
 All rows sharing a `TS` stay together. The frozen assignment first separates
 421,654 development rows (2,028 groups) from 105,419 lockbox rows (494 groups).
@@ -70,7 +82,7 @@ rerun recorded the metrics atomically. No first-attempt metric was observed,
 and no model, feature, parameter, seed, threshold, or decision changed between
 attempts. See the immutable lockbox report for the full incident record.
 
-## Final model
+## Model Architecture
 
 The persisted pipeline contains an ordered `RET_1`-to-`RET_20` selector, a
 constant-zero `SimpleImputer`, and scikit-learn's
@@ -90,7 +102,7 @@ constant-zero `SimpleImputer`, and scikit-learn's
 No scaler is needed for this tree model. The final choice deliberately favors
 simplicity, reproducibility, and a clear inference contract.
 
-## Results
+## Model Performance
 
 | Scope | Accuracy | ROC-AUC | Log-loss |
 |---|---:|---:|---:|
@@ -98,8 +110,10 @@ simplicity, reproducibility, and a clear inference contract.
 | Final lockbox (105,419 rows) | 0.520087 | 0.527912 | 0.692218 |
 
 The lockbox confusion matrix is TN=16,931, FP=35,005, FN=15,587,
-TP=37,896. Its observed positive rate is 0.507337 and predicted positive rate
-is 0.691536. The historical V1 public leaderboard score was approximately
+TP=37,896. The always-positive rule matches its observed positive rate
+(50.73% accuracy). The frozen model's accuracy is 1.27 percentage points higher,
+computed from the unrounded scores. Its predicted positive rate is 0.691536.
+The historical V1 public leaderboard score was approximately
 0.50957; it is a different external metric and is not directly comparable to
 local ROC-AUC or accuracy.
 
@@ -107,15 +121,20 @@ The final artifact was refitted on all 527,073 labelled rows, so it has no
 additional honest local performance estimate. The signal is weak and remains
 close to chance. This is not evidence of a profitable trading strategy.
 
-## Architecture
+## Inference Architecture
 
 ```text
-Streamlit :8501 -> FastAPI :8000 -> scikit-learn Pipeline -> JSON prediction
+Local / Docker Compose
+Streamlit :8501 -> FastAPI :8000 -> QRTModelService -> fitted pipeline
+
+Streamlit Community Cloud
+Standalone Streamlit -> QRTModelService -> fitted pipeline
 ```
 
 ```text
 app/                    FastAPI inference service
 frontend/               Streamlit API client
+cloud/                  Standalone Streamlit entrypoint and deployment requirements
 models/                 Versioned final Joblib and manifest
 src/qrt_forecasting/    Active reusable package
 configs/                Frozen experiment and final configurations
@@ -128,7 +147,7 @@ The official benchmark notebook remains under `research/references/` for
 read-only context. No notebook is required to train, evaluate, serve, or test
 the final model.
 
-## Run locally
+## Local Deployment
 
 Python 3.11 through 3.13 is supported; CI and Docker use Python 3.13.
 
@@ -137,18 +156,30 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate
 # Linux/macOS: source .venv/bin/activate
 python -m pip install -e ".[app,dev]"
-uvicorn app.main:app --reload --port 8000
+python -m uvicorn app.main:app --reload --port 8000
 ```
 
 In a second terminal:
 
 ```bash
-streamlit run frontend/streamlit_app.py
+python -m streamlit run frontend/streamlit_app.py
 ```
 
-Run tests with `python -m pytest -q`.
+For the standalone demo, use a Python 3.13 virtual environment and run these
+commands from the repository root.
 
-## Run with Docker
+    python -m pip install -r cloud/requirements.txt
+    python -m streamlit run cloud/streamlit_app.py
+
+## Streamlit Community Cloud
+
+After review and merge, the planned production settings are the main branch,
+cloud/streamlit_app.py as the entrypoint, and Python 3.13. The app reads its
+inference dependencies from cloud/requirements.txt and requires no secrets.
+The hosted process loads the checked-in artifact directly. See the
+[deployment instructions](cloud/README.md).
+
+## Docker
 
 ```bash
 docker compose build
@@ -157,6 +188,18 @@ docker compose up -d
 
 Open FastAPI at <http://localhost:8000/docs> and Streamlit at
 <http://localhost:8501>. Stop both services with `docker compose down`.
+
+## Testing
+
+From the repository root in an activated virtual environment, install the
+test extras and run the suite.
+
+    python -m pip install -e ".[app,research,dev]"
+    python -m pytest -q
+
+The Cloud regression tests exercise real artifact loading, the Streamlit
+interactions and exact prediction parity with FastAPI. Run them with
+`python -m pytest -q tests/test_cloud_app.py`.
 
 ## API example
 
